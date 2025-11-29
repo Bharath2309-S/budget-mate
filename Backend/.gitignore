@@ -231,4 +231,12 @@ docs/dist/
 # Package manager files
 .npmrc
 .yarnrc
-.pnpmrc 
+.pnpmrc
+
+
+# uploads
+uploads/
+
+
+# uploads
+uploads/

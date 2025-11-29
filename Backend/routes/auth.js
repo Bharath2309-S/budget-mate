@@ -139,17 +139,15 @@ router.post('/login', [
     const token = generateToken(user._id);
 
     res.json({
-      success: true,
-      message: 'Login successful',
-      data: {
-        user: {
-          id: user._id,
-          username: user.username,
-          email: user.email
-        },
-        token
-      }
-    });
+  success: true,
+  message: 'Login successful',
+  token,
+  user: {
+    id: user._id,
+    username: user.username,
+    email: user.email
+  }
+});
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({
@@ -305,6 +303,7 @@ router.post('/change-password', protect, [
       message: 'Server error while changing password'
     });
   }
-});
+}
+);
 
 export default router; 

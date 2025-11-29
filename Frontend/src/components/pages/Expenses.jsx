@@ -17,6 +17,10 @@ const Expenses = () => {
   const [adding, setAdding] = useState(false);
   const [hasReceipt, setHasReceipt] = useState(false);
   const [receiptFilter, setReceiptFilter] = useState('all'); // 'all', 'with', 'without'
+  const [receiptFile, setReceiptFile] = useState(null);
+  const [receiptPreview, setReceiptPreview] = useState(null);
+  const [scanning, setScanning] = useState(false);
+
 
   useEffect(() => {
     fetchAllData();
@@ -35,6 +39,8 @@ const Expenses = () => {
       setLoading(false);
     }
   };
+
+  
 
   const fetchExpenses = async () => {
     try {
@@ -185,6 +191,59 @@ const Expenses = () => {
       setError(err.message || 'Failed to update receipt status');
     }
   };
+
+  const handleRemoveReceipt = () => {
+  setReceiptFile(null);
+  setReceiptPreview(null);
+  setHasReceipt(false);
+
+  // Reset file input value (important)
+  const input = document.getElementById("receipt-input");
+  if (input) input.value = "";
+};
+
+
+  const handleReceiptChange = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  if (!file.type.startsWith("image/")) {
+    setError("Please upload an image file");
+    return;
+  }
+
+  setReceiptFile(file);
+  setReceiptPreview(URL.createObjectURL(file));
+  setHasReceipt(true);
+};
+
+const handleScanReceipt = async () => {
+  if (!receiptFile) {
+    setError("Please select a receipt first");
+    return;
+  }
+
+  setScanning(true);
+  setError(null);
+
+  const formData = new FormData();
+  formData.append("receipt", receiptFile);
+
+  try {
+    const response = await api.scanReceipt(formData);
+    if (response.success) {
+      alert("✅ Expense scanned & saved");
+      fetchExpenses(); 
+    } else {
+      setError(response.message || "Scan failed");
+    }
+  } catch {
+    setError("Error scanning receipt");
+  } finally {
+    setScanning(false);
+  }
+};
+
 
   // Filter expenses by receipt status
   const filteredExpenses = expenses.filter(expense => {
@@ -403,6 +462,49 @@ const Expenses = () => {
               <h3 className="text-lg font-semibold text-gray-800 mb-6">Add Expense</h3>
               
               <div className="space-y-4">
+                {/* Receipt Upload Section */}
+<div className="border border-dashed border-gray-300 rounded-lg p-4">
+  <label className="block text-sm font-medium text-gray-700 mb-2">
+    Upload Receipt (Optional)
+  </label>
+
+  <input
+    id="receipt-input"
+    type="file"
+    accept="image/*"
+    onChange={handleReceiptChange}
+    className="block w-full text-sm text-gray-600"
+  />
+
+  {receiptPreview && (
+    <img
+      src={receiptPreview}
+      alt="Receipt Preview"
+      className="mt-3 rounded-md border max-h-40"
+    />
+  )}
+
+  {receiptFile && (
+    <button
+      type="button"
+      onClick={handleScanReceipt}
+      disabled={scanning}
+      className="mt-3 w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm transition-colors"
+    >
+      {scanning ? "Scanning Receipt..." : "Scan Receipt Automatically"}
+    </button>
+  )}
+  {receiptFile && (
+  <button
+    type="button"
+    onClick={handleRemoveReceipt}
+    className="mt-2 w-full py-2 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 text-sm transition-colors"
+  >
+    Remove Selected Receipt
+  </button>
+)}
+</div>
+
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Expense Name *

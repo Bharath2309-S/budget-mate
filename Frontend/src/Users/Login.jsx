@@ -25,26 +25,29 @@ const Login = () => {
     if (error) setError('');
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setIsLoading(true);
-    setError('');
+const handleSubmit = async (e) => {
+  e.preventDefault();
+  setIsLoading(true);
+  setError('');
 
-    try {
-      const result = await login(formData.email, formData.password);
-      
-      if (result.success) {
-        // Redirect to dashboard on successful login
-        navigate('/dashboard');
-      } else {
-        setError(result.message);
-      }
-    } catch (error) {
-      setError('An unexpected error occurred. Please try again.');
-    } finally {
-      setIsLoading(false);
+  try {
+    const result = await login(formData.email, formData.password);
+
+    if (result.success) {
+      navigate('/dashboard');
+    } else {
+      setError(result.message);
     }
-  };
+
+  } catch (err) {
+    setError('Login failed');
+  } finally {
+    setIsLoading(false);
+  }
+};
+
+
+
 
   return (
     <div className="min-h-screen bg-neutral-50">

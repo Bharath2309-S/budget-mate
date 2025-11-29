@@ -1,3 +1,5 @@
+import Tesseract from "tesseract.js";
+import upload from "../middleware/upload.js";
 import express from 'express';
 import { body, validationResult } from 'express-validator';
 import Expense from '../models/Expense.js';
@@ -6,9 +8,253 @@ import { protect } from '../middleware/auth.js';
 
 const router = express.Router();
 
-// @route   POST /api/expenses
-// @desc    Create a new expense
-// @access  Private
+const extractMerchantName = (text) => {
+  const lines = text
+    .split("\n")
+    .map(l => l.trim())
+    .filter(l => l.length > 2);
+
+  const ignore = [
+    "payment", "details", "paid", "powered",
+    "bank", "support", "utr", "invoice",
+    "transfer", "debit", "history", "receipt"
+  ];
+
+  for (let line of lines) {
+    const clean = line.toLowerCase();
+
+    // Ignore UI & numeric-heavy lines
+    if (
+      ignore.some(word => clean.includes(word)) ||
+      /\d{5,}/.test(line) // phone / UTR
+    ) continue;
+
+    // Merchant names usually contain letters
+    if (/[a-zA-Z]/.test(line)) {
+      // Remove trailing numbers like "Jaswanth (PU) 125"
+      return line.replace(/\d+/g, "").trim();
+    }
+  }
+
+  return "Unknown Merchant";
+};
+
+
+
+
+const extractAmount = (text) => {
+  const matches = text.match(/\b\d{2,6}\b/g); // 2–6 digit numbers only
+  if (!matches) return null;
+
+  const amounts = matches
+    .map(n => parseInt(n))
+    .filter(n =>
+      n >= 10 &&        // minimum realistic amount
+      n <= 10000 &&     // max realistic expense
+      n !== 918247288   // sanity safe-guard (optional)
+    );
+
+  return amounts.length ? Math.min(...amounts) : null; // ✅ pick smallest
+};
+
+// const extractCategory = (text) => {
+//   const t = text.toLowerCase();
+
+//   if (t.includes("uber") || t.includes("ola") || t.includes("bus") || t.includes("train")) {
+//     return "Transport";
+//   }
+
+//   if (
+//     t.includes("restaurant") ||
+//     t.includes("hotel") ||
+//     t.includes("food") ||
+//     t.includes("swiggy") ||
+//     t.includes("zomato")
+//   ) {
+//     return "Food";
+//   }
+
+//   if (
+//     t.includes("amazon") ||
+//     t.includes("flipkart") ||
+//     t.includes("shopping") ||
+//     t.includes("mall")
+//   ) {
+//     return "Shopping";
+//   }
+
+//   if (
+//     t.includes("movie") ||
+//     t.includes("cinema") ||
+//     t.includes("netflix") ||
+//     t.includes("prime")
+//   ) {
+//     return "Entertainment";
+//   }
+
+//   if (
+//     t.includes("hospital") ||
+//     t.includes("clinic") ||
+//     t.includes("medicine") ||
+//     t.includes("pharmacy")
+//   ) {
+//     return "Healthcare";
+//   }
+
+//   if (
+//     t.includes("school") ||
+//     t.includes("college") ||
+//     t.includes("course") ||
+//     t.includes("training")
+//   ) {
+//     return "Education";
+//   }
+
+//   if (
+//     t.includes("rent") ||
+//     t.includes("electricity") ||
+//     t.includes("water") ||
+//     t.includes("maintenance")
+//   ) {
+//     return "Home";
+//   }
+
+//   return "Other";
+// };
+
+const smartDetectCategory = (text, merchant, amount) => {
+  const t = text.toLowerCase();
+  const m = (merchant || "").toLowerCase();
+
+  // ---------- TRANSPORT ----------
+  if (
+    t.includes("uber") ||
+    t.includes("ola") ||
+    t.includes("rapido") ||
+    t.includes("bus") ||
+    t.includes("train")
+  ) {
+    return "Transport";
+  }
+
+  // ---------- FOOD ----------
+  if (
+    t.includes("zomato") ||
+    t.includes("swiggy") ||
+    t.includes("restaurant") ||
+    t.includes("hotel") ||
+    m.includes("biryani") ||
+    m.includes("hotel")
+  ) {
+    return "Food";
+  }
+
+  // ---------- PAYMENT APP HEURISTICS ----------
+  if (t.includes("phonepe") || t.includes("gpay") || t.includes("upi")) {
+    if (amount <= 300) return "Food";
+    if (amount <= 1000) return "Transport";
+  }
+
+  // ---------- NAME LOOKS LIKE PERSON ----------
+  const looksLikePerson =
+    /^[a-z ]+$/.test(m) && m.split(" ").length <= 3;
+
+  if (looksLikePerson && amount <= 500) {
+    return "Food";
+  }
+
+  // ---------- LARGE AMOUNTS ----------
+  if (amount >= 2000 && amount <= 10000) {
+    return "Shopping";
+  }
+
+  // ---------- UTILITIES ----------
+  if (
+    t.includes("electricity") ||
+    t.includes("water") ||
+    t.includes("rent")
+  ) {
+    return "Home";
+  }
+
+  return "Other";
+};
+
+
+
+router.post(
+  "/scan-receipt",
+  protect,
+  upload.single("receipt"),
+  async (req, res) => {
+    console.log("✅ SCAN RECEIPT ROUTE HIT");
+    console.log("📦 FILE:", req.file);
+
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          success: false,
+          message: "No receipt uploaded"
+        });
+      }
+
+      const imagePath = req.file.path;
+      console.log("🧠 OCR started on:", imagePath);
+
+      const {
+        data: { text }
+      } = await Tesseract.recognize(imagePath, "eng");
+      
+      // ✅ Extract merchant name
+// ✅ Extract merchant name
+
+const merchant = extractMerchantName(text);
+
+// ✅ Extract amount (SMART & GENERIC)
+const amount = extractAmount(text);
+
+//Extract Categoory
+const category = smartDetectCategory(text, merchant, amount);
+
+// ✅ Auto-save expense
+const expense = await Expense.create({
+  name: merchant,
+  amount: amount || 0,
+  category,
+  date: new Date(),
+  receipt: true,
+  user: req.user.id
+});
+
+// ✅ DEBUG LOGS
+console.log("📄 OCR TEXT:\n", text);
+console.log("🏪 MERCHANT EXTRACTED:", merchant);
+console.log("💰 AMOUNT EXTRACTED:", amount);
+// console.log("🏷️ CATEGORY DETECTED:", category);
+console.log("🏷️ FINAL CATEGORY:", category);
+
+
+      res.json({
+  success: true,
+  message: "Expense scanned and saved",
+  data: {
+    expense
+  }
+});
+
+    } catch (err) {
+      console.error("❌ OCR ERROR:", err);
+      res.status(500).json({
+        success: false,
+        message: "OCR failed"
+      });
+    }
+  }
+);
+
+
+
+
 router.post('/', protect, [
   body('name')
     .notEmpty()

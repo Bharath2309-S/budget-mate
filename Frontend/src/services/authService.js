@@ -5,33 +5,27 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 class AuthService {
   // Login user
   static async login(email, password) {
-    try {
-      const response = await fetch(`${API_BASE_URL}/auth/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email, password }),
-      });
+  console.log("🟡 AuthService.login CALLED");
 
-      const data = await response.json();
+  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ email, password }),
+  });
 
-      if (!response.ok) {
-        throw new Error(data.message || 'Login failed');
-      }
+  const data = await response.json();
 
-      // Store token and user data
-      if (data.data?.token) {
-        localStorage.setItem('authToken', data.data.token);
-        localStorage.setItem('userData', JSON.stringify(data.data.user));
-      }
+  console.log("🟢 RAW BACKEND RESPONSE:", data);
 
-      return data;
-    } catch (error) {
-      console.error('Login error:', error);
-      throw error;
-    }
+  if (!response.ok) {
+    throw new Error(data.message || "Login failed");
   }
+
+  // DO NOT STORE TOKEN HERE (context will)
+  return data;
+}
 
   // Register user
   static async signup(userData) {
@@ -51,10 +45,14 @@ class AuthService {
       }
 
       // Store token and user data
-      if (data.data?.token) {
-        localStorage.setItem('authToken', data.data.token);
-        localStorage.setItem('userData', JSON.stringify(data.data.user));
-      }
+      // if (data.data?.token) {
+      //   localStorage.setItem('authToken', data.data.token);
+      //   localStorage.setItem('userData', JSON.stringify(data.data.user));
+      // }
+      if (data.data?.token || data.token) {
+  localStorage.setItem('token', data.data?.token || data.token);
+}
+
 
       return data;
     } catch (error) {
@@ -65,7 +63,7 @@ class AuthService {
 
   // Logout user
   static logout() {
-    localStorage.removeItem('authToken');
+    localStorage.removeItem('token');
     localStorage.removeItem('userData');
   }
 
@@ -81,13 +79,17 @@ class AuthService {
   }
 
   // Get auth token
+  // static getAuthToken() {
+  //   return localStorage.getItem('authToken');
+  // }
   static getAuthToken() {
-    return localStorage.getItem('authToken');
-  }
+  return localStorage.getItem('token');
+}
+
 
   // Check if user is authenticated
   static isAuthenticated() {
-    const token = localStorage.getItem('authToken');
+    const token = localStorage.getItem('token');
     return !!token;
   }
 
@@ -148,7 +150,7 @@ class AuthService {
 
       // Update stored token
       if (data.data?.token) {
-        localStorage.setItem('authToken', data.data.token);
+        localStorage.setItem('token', data.data.token);
       }
 
       return data;

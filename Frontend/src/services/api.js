@@ -3,7 +3,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 
 // Helper function to get auth token
 const getAuthToken = () => {
-  return localStorage.getItem('authToken');
+  return localStorage.getItem('token');
 };
 
 // Helper function to make API requests
@@ -40,13 +40,10 @@ const apiRequest = async (endpoint, options = {}) => {
     if (!response.ok) {
       // If unauthorized, clear token and redirect to login
       if (response.status === 401) {
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('userData');
-        // Only redirect if not already on login/signup page
-        if (!window.location.pathname.includes('/login') && !window.location.pathname.includes('/signup')) {
-          window.location.href = '/login';
-        }
-      }
+  localStorage.removeItem('token');
+  localStorage.removeItem('userData');
+}
+
       throw new Error(data.message || 'An error occurred');
     }
 
@@ -70,6 +67,24 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
+
+    scanReceipt: async (formData) => {
+  const token = localStorage.getItem("token");
+
+  const response = await fetch(
+    `${API_BASE_URL}/expenses/scan-receipt`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData, // ✅ DO NOT set Content-Type
+    }
+  );
+
+  return response.json();
+},
+
 
   signup: (userData) =>
     apiRequest('/auth/signup', {
@@ -233,6 +248,8 @@ export const api = {
   getAnalyticsTrends: (years = 3) =>
     apiRequest(`/analytics/trends?years=${years}`),
 };
+
+
 
 export default api;
 
